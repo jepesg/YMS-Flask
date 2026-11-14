@@ -36,7 +36,20 @@ app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
 # Configura as chaves puxando dinamicamente do ambiente seguro
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY') or secrets.token_hex(32)
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL') or (
+database_url = (os.getenv('DATABASE_URL') or '').strip()
+running_on_render = os.getenv('RENDER', '').lower() == 'true'
+
+# O filesystem padrão do Render é temporário. Nunca deixe produção cair
+# silenciosamente no SQLite local, pois cada deploy poderia aparentar zerar o banco.
+if running_on_render and not database_url:
+    raise RuntimeError('DATABASE_URL precisa apontar para o banco persistente em produção.')
+if running_on_render and database_url.lower().startswith('sqlite:'):
+    raise RuntimeError('SQLite não é persistente no Render sem um disco anexado. Configure PostgreSQL em DATABASE_URL.')
+
+if database_url.startswith('postgres://'):
+    database_url = database_url.replace('postgres://', 'postgresql://', 1)
+
+app.config['SQLALCHEMY_DATABASE_URI'] = database_url or (
     'sqlite:///' + os.path.abspath(os.path.join(BASE_DIR, '..', 'DB', 'portyard.db')).replace(os.sep, '/')
 )
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
